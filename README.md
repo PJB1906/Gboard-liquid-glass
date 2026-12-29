@@ -1,3 +1,17 @@
+# Gboard Patches - Liquid Glass
+
+An unofficial, modified fork of [Gboard Patches](https://github.com/jasonwu1994/Gboard-patches) by Jason Wu. It keeps all patches from version 5.3.0 and adds (December 2026):
+
+* **Liquid Glass** style for Frosted Glass, with lit edges, glass keys, a press zoom and an adjustable tint.
+* **Automatic transparency** for opaque solid-color themes, so the blur shows.
+* **Vibration while holding Backspace**, once for each deleted character.
+
+To install, add `https://github.com/PJB1906/Gboard-liquid-glass` as a source in your patch manager, or download the `.mpp` from [Releases](https://github.com/PJB1906/Gboard-liquid-glass/releases). Please report problems with this fork here, not to the original project.
+
+The original README follows. Its badges and links point to the official project.
+
+---
+
 <h1 align="center">Gboard Patches</h1>
 
 <p align="center">
@@ -65,7 +79,7 @@ Import custom ZIP themes and beautiful themes from the official Rboard repositor
 <details>
   <summary><code>Frosted Glass</code></summary>
 
-  Adds live background blur and custom-theme transparency to the keyboard. Available on Android 12+ devices that support cross-window blur, with custom themes such as Animal Black.
+  Adds live background blur and custom-theme transparency to the keyboard. Opaque solid-color themes become partly transparent automatically so that the blur shows. An optional <strong>Liquid Glass</strong> style adds lit edges, glass keys, a press zoom, and an adjustable tint. Available on Android 12+ devices that support cross-window blur.
 </details>
 
 <details>
@@ -182,7 +196,7 @@ Features already present in Gboard that are exposed by enabling hidden settings,
 <details>
   <summary><code>Keypress Vibration Intensity Control</code></summary>
 
-  Control keypress vibration intensity instead of duration.
+  Control keypress vibration intensity instead of duration, and optionally vibrate for each character deleted while Backspace is held.
 </details>
 
 <details>

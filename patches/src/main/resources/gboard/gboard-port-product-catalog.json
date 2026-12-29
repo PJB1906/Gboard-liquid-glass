@@ -1,7 +1,7 @@
 {
   "$schema": "gboard-port-product-catalog.schema.json",
   "format": "gboard-port-product-catalog.v1",
-  "catalog_version": "1.27.1",
+  "catalog_version": "1.28.1",
   "composition": {
     "selected_only_call_chain": true,
     "runtime_feature_mask": false
@@ -1500,6 +1500,7 @@
       ],
       "migration_scope": "version-sensitive",
       "consumer_files": [
+        "patches/src/main/kotlin/dev/jason/gboardpatches/patches/gboard/features/keypresshaptics/GboardBackspaceHapticsBytecodePatch.kt",
         "patches/src/main/kotlin/dev/jason/gboardpatches/patches/gboard/features/keypresshaptics/GboardKeypressHapticsFeatureMarkerPatch.kt",
         "patches/src/main/kotlin/dev/jason/gboardpatches/patches/gboard/features/keypresshaptics/GboardKeypressHapticsFlagValuePatch.kt",
         "patches/src/main/kotlin/dev/jason/gboardpatches/patches/gboard/registry/GboardPatchRegistry.kt",
@@ -1517,6 +1518,16 @@
           ],
           "runtime_calls": [
             "KEYPRESS_HAPTICS_RUNTIME_APPLY_FLAG_VALUE"
+          ]
+        },
+        {
+          "contribution_id": "keypress_haptics.backspace_repeat",
+          "anchor_family_id": "dedicated_bytecode",
+          "phase": "dedicated",
+          "order": 1980,
+          "required_bindings": [],
+          "runtime_calls": [
+            "BACKSPACE_HAPTICS_RUNTIME_SHOULD_VIBRATE"
           ]
         }
       ]

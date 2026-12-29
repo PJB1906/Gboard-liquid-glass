@@ -21,6 +21,8 @@ import dev.jason.gboardpatches.patches.gboard.features.advancedvoice.gboardAdvan
 import dev.jason.gboardpatches.patches.gboard.features.advancedvoice.gboardS3AirplaneModePatch
 import dev.jason.gboardpatches.patches.gboard.features.englishqwerty.gboardEnglishQwertyPointerPatch
 import dev.jason.gboardpatches.patches.gboard.features.englishqwerty.gboardEnglishQwertySoftKeyPatch
+import dev.jason.gboardpatches.patches.gboard.features.keypresshaptics.gboardBackspaceHapticsBytecodePatch
+import dev.jason.gboardpatches.patches.gboard.features.keypresshaptics.gboardKeypressHapticsFlagValuePatch
 import dev.jason.gboardpatches.patches.gboard.features.longpressquickactions.gboardLongPressQuickActionsInputEventPatch
 import dev.jason.gboardpatches.patches.gboard.features.longpressquickactions.gboardLongPressQuickActionsGesturePatch
 import dev.jason.gboardpatches.patches.gboard.features.longpressquickactions.gboardLongPressQuickActionsPointerOwnerPatch
@@ -132,6 +134,10 @@ internal object GboardContributionWiring {
             ) {
                 arrayOf(gboardSpacebarLogoSoftKeyPatch)
             },
+        ),
+        "keypress_haptics" to listOf(
+            unit("keypress_haptics.flag") { arrayOf(gboardKeypressHapticsFlagValuePatch) },
+            unit("keypress_haptics.backspace_repeat") { arrayOf(gboardBackspaceHapticsBytecodePatch) },
         ),
         "long_press_editing_shortcuts" to listOf(
             unit("long_press_editing_shortcuts.soft_key") {

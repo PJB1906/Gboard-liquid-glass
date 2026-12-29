@@ -8,7 +8,7 @@
     <string name="gboard_patches_frosted_glass_enabled_title">启用实时模糊</string>
     <string name="gboard_patches_frosted_glass_enabled_summary">需要 Android 12 或更高版本，且设备支持跨窗口模糊。</string>
     <string name="gboard_patches_frosted_glass_transparency_help_title">背景透明度与模糊效果</string>
-    <string name="gboard_patches_frosted_glass_transparency_help_summary">如果主题背景不透明，请在下方“背景透明度”中选择“自定义”并调高数值，以显示模糊效果。官方主题默认使用不透明背景，因此也需要覆盖其背景透明度。仅更改“按键透明度”不会使背景变透明。</string>
+    <string name="gboard_patches_frosted_glass_transparency_help_summary">选择“跟随主题”时，不透明的纯色主题会自动变为部分透明，以显示模糊效果。本身已半透明，或使用图片、渐变的主题会保留自己的透明度。如需自行设置，请在下方“背景透明度”中选择“自定义”。仅更改“按键透明度”不会使背景变透明。</string>
     <string name="gboard_patches_frosted_glass_radius_title">模糊强度</string>
     <string name="gboard_patches_frosted_glass_radius_summary">设置实时模糊强度，范围为 1 到 100。</string>
     <string name="gboard_patches_frosted_glass_radius_hint">输入强度 1-100</string>

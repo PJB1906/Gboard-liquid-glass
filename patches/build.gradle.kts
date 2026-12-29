@@ -193,7 +193,7 @@ val generateGboardVersionBindings = tasks.register<GenerateTargetBindingsTask>(
 
 patches {
     about {
-        name = "Gboard Patches"
+        name = "Gboard Patches - Liquid Glass"
         description = "Morphe patches for Gboard."
         source = "https://github.com/jasonwu1994/gboard-patches"
         author = "Jason Wu"

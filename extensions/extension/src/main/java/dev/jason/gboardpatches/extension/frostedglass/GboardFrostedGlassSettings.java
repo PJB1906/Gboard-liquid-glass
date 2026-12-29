@@ -2,6 +2,9 @@ package dev.jason.gboardpatches.extension.frostedglass;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.Build;
+
+import androidx.annotation.RequiresApi;
 
 import dev.jason.gboardpatches.extension.settings.GboardPatchesSettings;
 
@@ -29,7 +32,121 @@ public final class GboardFrostedGlassSettings {
     public static final int MIN_BLUR_RADIUS_PX = 1;
     public static final int MAX_BLUR_RADIUS_PX = 160;
 
+    public static final String PREF_KEY_STYLE = "pref_frosted_glass_style";
+    public static final String STYLE_FROSTED = "frosted";
+    public static final String STYLE_LIQUID = "liquid";
+    public static final String PREF_KEY_LIQUID_HIGHLIGHT = "pref_liquid_glass_highlight";
+    public static final String PREF_KEY_LIQUID_RIM = "pref_liquid_glass_rim_tenths_dp";
+    public static final String PREF_KEY_LIQUID_DEPTH = "pref_liquid_glass_depth";
+    public static final String PREF_KEY_LIQUID_KEYS = "pref_liquid_glass_keys";
+    public static final String PREF_KEY_LIQUID_TINT = "pref_liquid_glass_tint";
+    public static final String PREF_KEY_LIQUID_TINT_STRENGTH = "pref_liquid_glass_tint_strength";
+    public static final String PREF_KEY_LIQUID_ZOOM = "pref_liquid_glass_press_zoom";
+    public static final int DEFAULT_LIQUID_ZOOM = 12;
+    public static final int MAX_LIQUID_ZOOM = 30;
+    public static final int DEFAULT_LIQUID_HIGHLIGHT = 60;
+    public static final int DEFAULT_LIQUID_RIM = 10;
+    public static final int MIN_LIQUID_RIM = 5;
+    public static final int MAX_LIQUID_RIM = 30;
+    public static final int DEFAULT_LIQUID_DEPTH = 50;
+    public static final int DEFAULT_LIQUID_TINT_STRENGTH = 25;
+    public static final String LIQUID_TINT_NONE = "none";
+    private static final String[] LIQUID_TINTS =
+            {LIQUID_TINT_NONE, "white", "black", "blue", "purple", "pink", "green", "orange"};
+    private static final int[] LIQUID_TINT_RGB =
+            {0, 0xffffff, 0x000000, 0x0a84ff, 0xbf5af2, 0xff375f, 0x30d158, 0xff9f0a};
+    /** 40% / 55% transparency for an opaque theme; keys and labels stay readable over white. */
+    private static final int AUTOMATIC_FROSTED_ALPHA = 153;
+    private static final int AUTOMATIC_LIQUID_ALPHA = 115;
+    static final int LIQUID_KEY_ALPHA = 140;
+
     private GboardFrostedGlassSettings() {
+    }
+
+    static int automaticAlpha(boolean liquid) {
+        return liquid ? AUTOMATIC_LIQUID_ALPHA : AUTOMATIC_FROSTED_ALPHA;
+    }
+
+    public static String[] liquidTints() {
+        return LIQUID_TINTS.clone();
+    }
+
+    public static String readStyle(SharedPreferences preferences) {
+        return STYLE_LIQUID.equals(raw(preferences, PREF_KEY_STYLE)) ? STYLE_LIQUID : STYLE_FROSTED;
+    }
+
+    public static String readLiquidTint(SharedPreferences preferences) {
+        Object value = raw(preferences, PREF_KEY_LIQUID_TINT);
+        for (String tint : LIQUID_TINTS) if (tint.equals(value)) return tint;
+        return LIQUID_TINT_NONE;
+    }
+
+    public static boolean readLiquidKeys(SharedPreferences preferences) {
+        return !(raw(preferences, PREF_KEY_LIQUID_KEYS) instanceof Boolean value) || value;
+    }
+
+    /** Reads one of the numeric {@code PREF_KEY_LIQUID_*} settings, clamped to its range. */
+    public static int readLiquidNumber(SharedPreferences preferences, String key) {
+        return sanitizeLiquid(key, raw(preferences, key) instanceof Number number
+                ? number.intValue() : defaultLiquid(key));
+    }
+
+    static int defaultLiquid(String key) {
+        switch (key) {
+            case PREF_KEY_LIQUID_RIM: return DEFAULT_LIQUID_RIM;
+            case PREF_KEY_LIQUID_DEPTH: return DEFAULT_LIQUID_DEPTH;
+            case PREF_KEY_LIQUID_ZOOM: return DEFAULT_LIQUID_ZOOM;
+            case PREF_KEY_LIQUID_TINT_STRENGTH: return DEFAULT_LIQUID_TINT_STRENGTH;
+            default: return DEFAULT_LIQUID_HIGHLIGHT;
+        }
+    }
+
+    private static int sanitizeLiquid(String key, int value) {
+        if (PREF_KEY_LIQUID_ZOOM.equals(key)) return Math.max(0, Math.min(MAX_LIQUID_ZOOM, value));
+        return PREF_KEY_LIQUID_RIM.equals(key)
+                ? Math.max(MIN_LIQUID_RIM, Math.min(MAX_LIQUID_RIM, value)) : sanitizeOpacity(value);
+    }
+
+    /** The Liquid Glass look, or null for the plain frosted style. */
+    @RequiresApi(Build.VERSION_CODES.S)
+    static GboardLiquidGlass.Config readLiquidGlass(SharedPreferences preferences) {
+        if (!STYLE_LIQUID.equals(readStyle(preferences))) return null;
+        String name = readLiquidTint(preferences);
+        int tint = 0;
+        for (int i = 1; i < LIQUID_TINTS.length; i++) {
+            if (LIQUID_TINTS[i].equals(name)) {
+                tint = Math.round(readLiquidNumber(preferences, PREF_KEY_LIQUID_TINT_STRENGTH)
+                        * 255f / 100f) << 24 | LIQUID_TINT_RGB[i];
+            }
+        }
+        return new GboardLiquidGlass.Config(
+                readLiquidNumber(preferences, PREF_KEY_LIQUID_HIGHLIGHT),
+                readLiquidNumber(preferences, PREF_KEY_LIQUID_RIM),
+                readLiquidNumber(preferences, PREF_KEY_LIQUID_DEPTH),
+                readLiquidKeys(preferences), tint,
+                readLiquidNumber(preferences, PREF_KEY_LIQUID_ZOOM));
+    }
+
+    private static Object raw(SharedPreferences preferences, String key) {
+        return preferences == null ? null : preferences.getAll().get(key);
+    }
+
+    public static boolean writeStyle(Context context, String style) {
+        return context != null && editor(context).putString(PREF_KEY_STYLE,
+                STYLE_LIQUID.equals(style) ? STYLE_LIQUID : STYLE_FROSTED).commit();
+    }
+
+    public static boolean writeLiquidTint(Context context, String tint) {
+        return context != null && editor(context).putString(PREF_KEY_LIQUID_TINT, tint).commit();
+    }
+
+    public static boolean writeLiquidKeys(Context context, boolean enabled) {
+        return context != null && editor(context).putBoolean(PREF_KEY_LIQUID_KEYS, enabled).commit();
+    }
+
+    public static boolean writeLiquidNumber(Context context, String key, int value) {
+        return context != null
+                && editor(context).putInt(key, sanitizeLiquid(key, value)).commit();
     }
 
     public static boolean readEnabled(SharedPreferences preferences) {

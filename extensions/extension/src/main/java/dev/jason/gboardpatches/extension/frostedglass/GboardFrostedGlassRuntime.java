@@ -68,6 +68,9 @@ public final class GboardFrostedGlassRuntime {
     // A key whose selected state is an accent fill (expression footer tabs): only the other
     // states follow the key opacity, so the selected tab stays as visible as the theme draws it.
     private static final int TARGET_IDLE_FILL = 16;
+    // The bubble above a pressed key; only Liquid Glass uses it.
+    private static final int TARGET_POPUP = 32;
+    private static final int MIN_POPUP_ALPHA = 110;
     private static final String KEYBOARD_HOLDER_CLASS =
             "com.google.android.libraries.inputmethod.widgets.KeyboardHolder";
     // Gboard paints its own strip in InputView from this SDK; below it the strip is the
@@ -508,24 +511,34 @@ public final class GboardFrostedGlassRuntime {
                 state.customOpacity = GboardFrostedGlassSettingsRuntime.customOpacityPercent();
                 state.customKeyOpacity = GboardFrostedGlassSettingsRuntime.customKeyOpacity();
                 state.navigationEnabled = GboardFrostedGlassSettingsRuntime.isSeamlessNavBarEnabled();
+                state.liquid = GboardFrostedGlassSettingsRuntime.liquidGlass();
+                // Without a live blur a see-through keyboard only shows sharp content behind the
+                // keys, so an opaque theme stays opaque there.
+                boolean blurs = canUseBackgroundBlur(context);
+                state.autoOpacity = blurs
+                        ? GboardFrostedGlassSettings.automaticAlpha(state.liquid != null) : -1;
+                if (blurs && state.customKeyOpacity < 0 && state.liquid != null && state.liquid.keys) {
+                    state.customKeyOpacity = GboardFrostedGlassSettings.LIQUID_KEY_ALPHA;
+                }
                 state.settingsLoaded = true;
                 state.settingsLoadedAt = SystemClock.uptimeMillis();
             }
             state.ready = false;
             ++state.pass;
             int radiusPx = state.radiusPx;
-            int customOpacity = state.customOpacity;
             View decor = window.getDecorView();
             // The first window layout can precede InputView inflation. Keep the observer
             // alive until the semantic root arrives instead of disposing this session.
             View root = resolveKeyboardRoot(decor, state);
             if (root == null || !root.isAttachedToWindow()) return;
+            int customOpacity = resolveOpacity(decor, root, state);
             if (state.windowBackgroundChanged && state.windowBlurRoot == root) {
                 GboardFrostedGlassShape shape = GboardFrostedGlassShape.resolve(root, root.getBackground());
                 if (canUseBackgroundBlur(context) && isBoundedSurface(window)
                         && canUseWindowShape(window, root, shape, state.location)) {
                     applyWindowBlur(window, root, shape, radiusPx, customOpacity, state);
                     reconcileWindowStrip(window, root, customOpacity, state);
+                    applyLiquidGlass(root, shape, state);
                     state.ready = true;
                     return;
                 }
@@ -537,6 +550,7 @@ public final class GboardFrostedGlassRuntime {
             // Prefer the keyboard-local compositor surface even for bounded windows: a
             // Window outline cannot express asymmetric corners or exclude the nav area.
             if (applyMiuiLocalBlur(window, decor, root, radiusPx, customOpacity, state)) {
+                applyLiquidGlass(root, state.localShape, state);
                 state.ready = true;
                 return;
             }
@@ -549,9 +563,94 @@ public final class GboardFrostedGlassRuntime {
             }
             applyWindowBlur(window, root, shape, radiusPx, customOpacity, state);
             reconcileWindowStrip(window, root, customOpacity, state);
+            applyLiquidGlass(root, shape, state);
             state.ready = true;
         } catch (Throwable ignored) {
             disable(window);
+        }
+    }
+
+    /**
+     * "Follow theme" over a fully opaque solid theme would paint over the whole blur. Give such
+     * a theme the automatic opacity; a theme that is translucent anywhere, or drawn from an
+     * image or a gradient, was designed that way and keeps its own alpha.
+     */
+    private static int resolveOpacity(View decor, View root, State state) {
+        if (state.customOpacity >= 0 || state.autoOpacity < 0) return state.customOpacity;
+        ensureTargets(decor, root, state);
+        boolean opaque = false;
+        for (int i = 0; i < state.targets.size(); i++) {
+            Target target = state.targets.get(i);
+            if ((target.kinds & TARGET_SURFACE) == 0) continue;
+            View view = target.view.get();
+            if (view == null || !view.isShown()) continue;
+            Drawable surface = opacityTarget(view == state.localBlurView
+                    && state.localBlurDrawable != null
+                    && view.getBackground() == state.localCombinedBackground
+                    ? state.localOriginalBackground : view.getBackground());
+            if (surface == null) continue;
+            SurfaceAlpha saved = state.originalSurfaceAlphas.get(surface);
+            int alpha = saved != null ? saved.original : surface.getAlpha();
+            if (surface instanceof GradientDrawable gradient && gradient.getColor() != null) {
+                int color = gradient.getColor().getColorForState(gradient.getState(),
+                        gradient.getColor().getDefaultColor());
+                alpha = Math.round(alpha * Color.alpha(color) / (float) OPAQUE);
+            } else if (!(surface instanceof ColorDrawable)) {
+                return -1;
+            }
+            if (alpha > 0 && alpha < OPAQUE) return -1;
+            // The root's own layer is under the blur; only what is above it can hide it.
+            if (alpha == OPAQUE && view != root) opaque = true;
+        }
+        return opaque ? state.autoOpacity : -1;
+    }
+
+    /** Adds, updates or removes the Liquid Glass overlays; a failure leaves the plain glass. */
+    private static void applyLiquidGlass(View root, GboardFrostedGlassShape shape, State state) {
+        GboardLiquidGlass.Config config = state.liquidFailed ? null : state.liquid;
+        try {
+            int tint = config == null ? 0 : config.tint;
+            if (state.localCombinedBackground instanceof ThemeBlurBackground background
+                    && state.localBlurView == root && background.setGlassTint(tint)) {
+                root.invalidate();
+            }
+            if (config == null || shape == null) {
+                if (!state.liquidGlass.isEmpty()) state.liquidGlass.clear();
+                return;
+            }
+            state.liquidGlass.updatePanel(root, shape,
+                    FLOATING_KEYBOARD_ROOT_TAG.equals(root.getTag()), config);
+            boolean structureChanged = state.structurePass == state.pass;
+            java.util.Set<View> live = structureChanged
+                    ? java.util.Collections.newSetFromMap(new IdentityHashMap<>()) : null;
+            for (int i = 0; config.keys && i < state.targets.size(); i++) {
+                Target target = state.targets.get(i);
+                if ((target.kinds & TARGET_POPUP) != 0) {
+                    View popup = target.view.get();
+                    if (popup == null) continue;
+                    // autoOpacity is only set while the platform really blurs.
+                    if (state.liquidGlass.updatePopup(popup, config, state.autoOpacity < 0 ? null
+                            : (view, bubble) -> (Drawable) createBackgroundBlurDrawable(view,
+                                    state.localRadiusPx, bubble),
+                            Math.max(MIN_POPUP_ALPHA, state.customKeyOpacity))) {
+                        state.blurCommitPending = true;
+                    }
+                    if (live != null) live.add(popup);
+                    continue;
+                }
+                if ((target.kinds & (TARGET_KEY | TARGET_ACTION_KEY)) == 0
+                        || (target.kinds & TARGET_IDLE_FILL) != 0) continue;
+                View view = target.view.get();
+                if (view == null) continue;
+                Drawable fill = opacityTarget(view.getBackground());
+                state.liquidGlass.updateKey(view, effectiveAlpha(fill) > 0, config);
+                if (live != null) live.add(view);
+            }
+            if (live != null) state.liquidGlass.retainKeys(live);
+        } catch (Throwable failure) {
+            state.liquidFailed = true;
+            cleanupStep(state.liquidGlass::clear);
+            Log.w(TAG, "liquid glass unavailable; keeping the plain blur", failure);
         }
     }
 
@@ -661,6 +760,7 @@ public final class GboardFrostedGlassRuntime {
             // refresh is re-styled by the rra.f hook; layouts (configuration/inset changes)
             // re-assert it here. A stable frame performs no Window reads or writes.
             if (wantGlass) {
+                state.windowStrip.clear();
                 if (!Boolean.TRUE.equals(state.seamlessGlass) || state.seamlessWindowAlpha >= 0
                         || state.structurePass == state.pass) {
                     state.seamlessWindowAlpha = -1;
@@ -695,13 +795,17 @@ public final class GboardFrostedGlassRuntime {
             releaseWindowNavigation(window, state);
             return;
         }
+        // The platform removes the strip's View for a fully clear color, and its blur with it.
+        alpha = Math.max(1, alpha);
         if (Boolean.TRUE.equals(state.seamlessGlass) && state.seamlessWindowAlpha == alpha
                 && state.structurePass != state.pass) {
+            updateWindowStripBlur(window, state, false);
             return;
         }
         if (GboardSeamlessNavBarRuntime.onWindowStripApplied(window, alpha)) {
             state.seamlessGlass = Boolean.TRUE;
             state.seamlessWindowAlpha = alpha;
+            updateWindowStripBlur(window, state, true);
             return;
         }
         // Keep the panel, but do not retry an unsupported Window on every draw.
@@ -709,7 +813,27 @@ public final class GboardFrostedGlassRuntime {
         releaseWindowNavigation(window, state);
     }
 
+    /**
+     * The strip's color is drawn by the decor, below the keyboard root and its blur region.
+     * Blur behind it as well, or the app shows through it sharply.
+     */
+    private static void updateWindowStripBlur(Window window, State state, boolean search) {
+        // A Window blur already covers the strip, and an OEM RenderNode has no second region.
+        if (state.localBlurDrawable == null) {
+            state.windowStrip.clear();
+            return;
+        }
+        if (state.windowStrip.failureListener == null) {
+            state.windowStrip.failureListener = blurFailureListener(window, state);
+        }
+        if (state.windowStrip.update(window, search, state.localRadiusPx,
+                state.liquid == null || state.liquidFailed ? 0 : state.liquid.tint)) {
+            state.blurCommitPending = true;
+        }
+    }
+
     private static void releaseWindowNavigation(Window window, State state) {
+        state.windowStrip.clear();
         state.seamlessWindowAlpha = -1;
         if (Boolean.FALSE.equals(state.seamlessGlass)) return;
         GboardSeamlessNavBarRuntime.restore(window);
@@ -1081,6 +1205,7 @@ public final class GboardFrostedGlassRuntime {
         private Path shapePath;
         private Drawable marginTint;
         private final Rect marginHole = new Rect();
+        private int glassTint;
 
         ThemeBlurBackground(Drawable theme, Drawable blur) {
             super(theme == null ? new Drawable[]{blur} : new Drawable[]{theme, blur}, blur);
@@ -1108,8 +1233,29 @@ public final class GboardFrostedGlassRuntime {
             return changed;
         }
 
+        /** The Liquid Glass tint between the blur and the keyboard; true when it changed. */
+        boolean setGlassTint(int argb) {
+            boolean changed = glassTint != argb;
+            glassTint = argb;
+            return changed;
+        }
+
+        private void drawGlassTint(Canvas canvas) {
+            if (glassTint == 0) return;
+            int saved = canvas.save();
+            try {
+                if (shapePath != null) canvas.clipPath(shapePath);
+                canvas.drawColor(glassTint);
+            } catch (Throwable ignored) {
+                // Runs during the View traversal, outside every lifecycle boundary.
+            } finally {
+                canvas.restoreToCount(saved);
+            }
+        }
+
         @Override public void draw(Canvas canvas) {
             super.draw(canvas);
+            drawGlassTint(canvas);
             Drawable tint = marginTint;
             if (tint == null) return;
             int saved = canvas.save();
@@ -1482,6 +1628,7 @@ public final class GboardFrostedGlassRuntime {
             kinds |= TARGET_ACTION_KEY;
         }
         if (isThemeSurfaceTag(tag)) kinds |= TARGET_SURFACE;
+        if (tag.equals(".popup") || tag.startsWith(".popup.")) kinds |= TARGET_POPUP;
         return kinds;
     }
 
@@ -1648,7 +1795,7 @@ public final class GboardFrostedGlassRuntime {
         alphas.clear();
     }
 
-    private static Drawable opacityTarget(Drawable drawable) {
+    static Drawable opacityTarget(Drawable drawable) {
         // Some stock wrappers intentionally reject setAlpha; their public child still
         // supports it. Keep the wrapper installed so its outline/state/shape remain stock.
         // For RippleDrawable (e.g. header access-point pills), fade only the background
@@ -1667,7 +1814,7 @@ public final class GboardFrostedGlassRuntime {
         return drawable;
     }
 
-    private static void setSurfaceAlpha(Drawable drawable, int alpha) {
+    static void setSurfaceAlpha(Drawable drawable, int alpha) {
         if (drawable instanceof ColorDrawable color) {
             // ColorDrawable.setAlpha multiplies its base color alpha and can read back
             // 76 for an opaque color requested at 77. Override only the alpha channel;
@@ -1703,6 +1850,8 @@ public final class GboardFrostedGlassRuntime {
     private static void restoreLocalBackground(State state) {
         restoreKeyOpacity(state);
         state.margin = null;
+        cleanupStep(state.liquidGlass::clear);
+        cleanupStep(state.windowStrip::clear);
         state.navigation.clear();
         state.navigationJoined = false;
         restoreAlphas(state.originalSurfaceAlphas);
@@ -2042,8 +2191,111 @@ public final class GboardFrostedGlassRuntime {
         }
     }
 
+    /** A blur region behind the decor's own navigation color View, below {@link #STOCK_STRIP_SDK}. */
+    private static final class WindowStripBlur {
+        private WeakReference<View> bar = new WeakReference<>(null);
+        private Object windowToken;
+        private Drawable blur;
+        private ColorDrawable color;
+        private ColorDrawable tint;
+        private LayerDrawable surface;
+        private int radius;
+        private boolean unavailable;
+        Consumer<Throwable> failureListener;
+
+        /** True when a new blur region was created and needs its commit redraw. */
+        boolean update(Window window, boolean search, int radiusPx, int glassTint) {
+            try {
+                View view = bar.get();
+                if (search || (view != null && !view.isAttachedToWindow())) {
+                    View found = window.getDecorView().findViewById(
+                            android.R.id.navigationBarBackground);
+                    if (found != view) clear();
+                    view = found;
+                    bar = new WeakReference<>(found);
+                    unavailable = false;
+                }
+                if (view == null || unavailable || view.getVisibility() != View.VISIBLE
+                        || view.getWidth() <= 0 || view.getHeight() <= 0) {
+                    removeSurface(view);
+                    return false;
+                }
+                boolean created = false;
+                if (surface == null || movedToAnotherWindow(view, windowToken)) {
+                    removeSurface(view);
+                    blur = (Drawable) createBackgroundBlurDrawable(view, radiusPx,
+                            GboardFrostedGlassShape.rectangle(
+                                    new Rect(0, 0, view.getWidth(), view.getHeight())));
+                    if (blur == null) {
+                        // Do not retry on every frame; the next structure pass may.
+                        unavailable = true;
+                        return false;
+                    }
+                    windowToken = view.getWindowToken();
+                    radius = radiusPx;
+                    color = new ColorDrawable(window.getNavigationBarColor());
+                    tint = new ColorDrawable(glassTint);
+                    // The blur clears the bar's own paint, so the same color is drawn after it.
+                    // This is the bar's overlay: the IME's navigation buttons stay above it.
+                    GboardFrostedGlassLayerDrawable layers = new GboardFrostedGlassLayerDrawable(
+                            new Drawable[]{blur, tint, color}, blur);
+                    layers.setBlurFailureListener(failureListener);
+                    surface = layers;
+                    surface.setBounds(0, 0, view.getWidth(), view.getHeight());
+                    view.getOverlay().add(surface);
+                    created = true;
+                }
+                Rect bounds = surface.getBounds();
+                if (bounds.width() != view.getWidth() || bounds.height() != view.getHeight()) {
+                    surface.setBounds(0, 0, view.getWidth(), view.getHeight());
+                    view.invalidate();
+                }
+                if (radius != radiusPx) {
+                    configureBlurDrawable(blur, radiusPx, GboardFrostedGlassShape.rectangle(bounds));
+                    radius = radiusPx;
+                    view.invalidate();
+                }
+                if (color.getColor() != window.getNavigationBarColor()
+                        || tint.getColor() != glassTint) {
+                    color.setColor(window.getNavigationBarColor());
+                    tint.setColor(glassTint);
+                    view.invalidate();
+                }
+                return created;
+            } catch (Throwable ignored) {
+                // The strip keeps the translucent Window color.
+                clear();
+                unavailable = true;
+                return false;
+            }
+        }
+
+        private void removeSurface(View view) {
+            LayerDrawable oldSurface = surface;
+            Drawable oldBlur = blur;
+            surface = null;
+            blur = null;
+            windowToken = null;
+            if (view != null && oldSurface != null) {
+                cleanupStep(() -> view.getOverlay().remove(oldSurface));
+            }
+            if (oldBlur != null) cleanupStep(() -> oldBlur.setVisible(false, false));
+        }
+
+        void clear() {
+            removeSurface(bar.get());
+            bar = new WeakReference<>(null);
+        }
+    }
+
     private static final class State {
         final NavigationSurface navigation = new NavigationSurface();
+        final WindowStripBlur windowStrip = new WindowStripBlur();
+        final GboardLiquidGlass liquidGlass = new GboardLiquidGlass();
+        GboardLiquidGlass.Config liquid;
+        boolean liquidFailed;
+        // The opacity "Follow theme" gives an opaque solid theme; -1 while blur is unavailable.
+        int autoOpacity = -1;
         boolean applied;
         boolean settingsLoaded;
         boolean navigationEnabled = true;

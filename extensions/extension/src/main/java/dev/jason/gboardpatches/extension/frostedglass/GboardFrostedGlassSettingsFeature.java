@@ -14,7 +14,10 @@ import dev.jason.gboardpatches.extension.settings.GboardPatchesSettings;
 import dev.jason.gboardpatches.extension.settings.GboardPatchesFeatureAvailability;
 import dev.jason.gboardpatches.extension.settings.GboardSettingsText;
 
-/** Settings entry for the Android 12+ live Window blur PoC. */
+/**
+ * Settings entry for the Android 12+ live Window blur PoC. No change here needs a restart: the
+ * runtime reads every setting again each time the keyboard is shown.
+ */
 public final class GboardFrostedGlassSettingsFeature
         implements GboardPatchesSettingsContract.Feature {
     private static final String TAG = "GboardPatches";
@@ -127,8 +130,8 @@ public final class GboardFrostedGlassSettingsFeature
                             Log.w(TAG, "Failed to persist frosted glass state");
                         }
                         GboardPatchesSettingsContract.refresh(host);
-                        requestRestart(host);
                     }));
+            addStyleRows(rows, host, context, enabled, preferences);
             rows.add(new GboardPatchesSettingsContract.InfoRow(
                     transparencyHelpTitle, transparencyHelpSummary, true));
             rows.add(new GboardPatchesSettingsContract.SelectorRow(
@@ -139,7 +142,6 @@ public final class GboardFrostedGlassSettingsFeature
                                     Log.w(TAG, "Failed to persist frosted glass radius");
                                 }
                                 GboardPatchesSettingsContract.refresh(host);
-                                requestRestart(host);
                             })));
             addTransparencyRows(rows, host, context, enabled, false, transparencyMode, opacity);
             addTransparencyRows(rows, host, context, enabled, true,
@@ -152,7 +154,6 @@ public final class GboardFrostedGlassSettingsFeature
                             Log.w(TAG, "Failed to persist seamless navigation bar state");
                         }
                         GboardPatchesSettingsContract.refresh(host);
-                        requestRestart(host);
                     }));
             return new GboardPatchesSettingsContract.Screen(
                     entryTitle,
@@ -169,6 +170,96 @@ public final class GboardFrostedGlassSettingsFeature
             Log.w(TAG, "Failed to render frosted glass settings", throwable);
             return errorScreen();
         }
+    }
+
+    private void addStyleRows(java.util.List<GboardPatchesSettingsContract.Row> rows,
+            GboardPatchesSettingsContract.FeatureHost host, Context context, boolean enabled,
+            SharedPreferences preferences) {
+        String style = GboardFrostedGlassSettings.readStyle(preferences);
+        boolean liquid = GboardFrostedGlassSettings.STYLE_LIQUID.equals(style);
+        String styleTitle = text(context, R.string.gboard_patches_frosted_glass_style_title);
+        String frostedLabel = text(context, R.string.gboard_patches_frosted_glass_style_frosted);
+        String liquidLabel = text(context, R.string.gboard_patches_frosted_glass_style_liquid);
+        rows.add(new GboardPatchesSettingsContract.SelectorRow(styleTitle,
+                text(context, R.string.gboard_patches_frosted_glass_style_summary),
+                liquid ? liquidLabel : frostedLabel, enabled,
+                () -> GboardPatchesSettingsContract.showChoiceDialog(host, styleTitle,
+                        new String[]{frostedLabel, liquidLabel},
+                        new String[]{GboardFrostedGlassSettings.STYLE_FROSTED,
+                                GboardFrostedGlassSettings.STYLE_LIQUID},
+                        style, "", () -> { }, value -> {
+                            GboardFrostedGlassSettings.writeStyle(context, value);
+                            GboardPatchesSettingsContract.refresh(host);
+                        })));
+        if (!liquid) return;
+        rows.add(liquidSlider(context, enabled, preferences,
+                R.string.gboard_patches_liquid_glass_highlight_title,
+                R.string.gboard_patches_liquid_glass_highlight_summary,
+                GboardFrostedGlassSettings.PREF_KEY_LIQUID_HIGHLIGHT, 0, 100, 5,
+                value -> value + "%"));
+        rows.add(liquidSlider(context, enabled, preferences,
+                R.string.gboard_patches_liquid_glass_rim_title,
+                R.string.gboard_patches_liquid_glass_rim_summary,
+                GboardFrostedGlassSettings.PREF_KEY_LIQUID_RIM,
+                GboardFrostedGlassSettings.MIN_LIQUID_RIM,
+                GboardFrostedGlassSettings.MAX_LIQUID_RIM, 1,
+                value -> value / 10 + "." + value % 10 + " dp"));
+        rows.add(liquidSlider(context, enabled, preferences,
+                R.string.gboard_patches_liquid_glass_depth_title,
+                R.string.gboard_patches_liquid_glass_depth_summary,
+                GboardFrostedGlassSettings.PREF_KEY_LIQUID_DEPTH, 0, 100, 5,
+                value -> value + "%"));
+        rows.add(new GboardPatchesSettingsContract.ToggleRow(
+                text(context, R.string.gboard_patches_liquid_glass_keys_title),
+                text(context, R.string.gboard_patches_liquid_glass_keys_summary), enabled,
+                GboardFrostedGlassSettings.readLiquidKeys(preferences), value -> {
+                    GboardFrostedGlassSettings.writeLiquidKeys(context, value);
+                    GboardPatchesSettingsContract.refresh(host);
+                }));
+        if (GboardFrostedGlassSettings.readLiquidKeys(preferences)) {
+            rows.add(liquidSlider(context, enabled, preferences,
+                    R.string.gboard_patches_liquid_glass_zoom_title,
+                    R.string.gboard_patches_liquid_glass_zoom_summary,
+                    GboardFrostedGlassSettings.PREF_KEY_LIQUID_ZOOM, 0,
+                    GboardFrostedGlassSettings.MAX_LIQUID_ZOOM, 1, value -> value + "%"));
+        }
+        String tint = GboardFrostedGlassSettings.readLiquidTint(preferences);
+        String[] tints = GboardFrostedGlassSettings.liquidTints();
+        String[] labels = {
+                text(context, R.string.gboard_patches_liquid_glass_tint_none),
+                text(context, R.string.gboard_patches_liquid_glass_tint_white),
+                text(context, R.string.gboard_patches_liquid_glass_tint_black),
+                text(context, R.string.gboard_patches_liquid_glass_tint_blue),
+                text(context, R.string.gboard_patches_liquid_glass_tint_purple),
+                text(context, R.string.gboard_patches_liquid_glass_tint_pink),
+                text(context, R.string.gboard_patches_liquid_glass_tint_green),
+                text(context, R.string.gboard_patches_liquid_glass_tint_orange)};
+        String tintTitle = text(context, R.string.gboard_patches_liquid_glass_tint_title);
+        rows.add(new GboardPatchesSettingsContract.SelectorRow(tintTitle,
+                text(context, R.string.gboard_patches_liquid_glass_tint_summary),
+                labels[java.util.Arrays.asList(tints).indexOf(tint)], enabled,
+                () -> GboardPatchesSettingsContract.showChoiceDialog(host, tintTitle, labels, tints,
+                        tint, "", () -> { }, value -> {
+                            GboardFrostedGlassSettings.writeLiquidTint(context, value);
+                            GboardPatchesSettingsContract.refresh(host);
+                        })));
+        if (!GboardFrostedGlassSettings.LIQUID_TINT_NONE.equals(tint)) {
+            rows.add(liquidSlider(context, enabled, preferences,
+                    R.string.gboard_patches_liquid_glass_tint_strength_title,
+                    R.string.gboard_patches_liquid_glass_tint_strength_summary,
+                    GboardFrostedGlassSettings.PREF_KEY_LIQUID_TINT_STRENGTH, 0, 100, 5,
+                    value -> value + "%"));
+        }
+    }
+
+    private static GboardPatchesSettingsContract.Row liquidSlider(Context context, boolean enabled,
+            SharedPreferences preferences, int titleRes, int summaryRes, String key,
+            int min, int max, int step,
+            GboardPatchesSettingsContract.IntValueFormatter formatter) {
+        return new GboardPatchesSettingsContract.SliderRow(text(context, titleRes),
+                text(context, summaryRes), min, max, step,
+                GboardFrostedGlassSettings.readLiquidNumber(preferences, key), enabled, formatter,
+                value -> GboardFrostedGlassSettings.writeLiquidNumber(context, key, value));
     }
 
     /** Stays enabled while the glass is off: these answer why it has no effect. */
@@ -239,15 +330,5 @@ public final class GboardFrostedGlassSettingsFeature
                         errorSummary,
                         GboardPatchesSettingsContract.StatusTone.WARNING)),
                 Collections.emptyList());
-    }
-
-    private static void requestRestart(GboardPatchesSettingsContract.FeatureHost host) {
-        if (host instanceof GboardPatchesSettingsContract.Host) {
-            try {
-                ((GboardPatchesSettingsContract.Host) host).requestTargetRestart();
-            } catch (Throwable ignored) {
-                // The next keyboard lifecycle still picks up the persisted value.
-            }
-        }
     }
 }

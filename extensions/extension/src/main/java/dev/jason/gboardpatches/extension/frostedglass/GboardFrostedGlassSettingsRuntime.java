@@ -1,6 +1,8 @@
 package dev.jason.gboardpatches.extension.frostedglass;
 
 import android.content.SharedPreferences;
+import android.os.Build;
+import androidx.annotation.RequiresApi;
 import dev.jason.gboardpatches.extension.flagsettings.GboardFlagRuntimeContext;
 
 public final class GboardFrostedGlassSettingsRuntime {
@@ -57,6 +59,16 @@ public final class GboardFrostedGlassSettingsRuntime {
             // Fall through to theme key transparency when preferences are unavailable.
         }
         return -1;
+    }
+
+    /** The Liquid Glass look, or null for the plain frosted style. */
+    @RequiresApi(Build.VERSION_CODES.S)
+    static GboardLiquidGlass.Config liquidGlass() {
+        try {
+            return GboardFrostedGlassSettings.readLiquidGlass(prefs());
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     public static boolean isSeamlessNavBarEnabled() {

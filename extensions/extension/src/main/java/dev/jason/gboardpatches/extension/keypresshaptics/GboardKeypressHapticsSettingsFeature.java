@@ -2,6 +2,7 @@ package dev.jason.gboardpatches.extension.keypresshaptics;
 
 import android.content.Context;
 import android.util.Log;
+import java.util.Arrays;
 import java.util.Collections;
 
 import dev.jason.gboardpatches.extension.R;
@@ -56,13 +57,14 @@ public final class GboardKeypressHapticsSettingsFeature
             return new GboardPatchesSettingsContract.Screen(title, badge, title, summary,
                     Collections.emptyList(),
                     Collections.singletonList(new GboardPatchesSettingsContract.Section(section,
-                            Collections.singletonList(new GboardPatchesSettingsContract.ToggleRow(
+                            Arrays.asList(new GboardPatchesSettingsContract.ToggleRow(
                                     title, support, setting != null, Boolean.TRUE.equals(setting),
                                     value -> {
                                         if (!GboardPatchesSettings.writeKeypressHapticsEnabled(context, value)) {
                                             GboardPatchesSettingsContract.refresh(host);
                                         }
-                                    }).setRestartRequired(GboardKeypressHapticsSettings.PREF_KEY_ENABLED)))),
+                                    }).setRestartRequired(GboardKeypressHapticsSettings.PREF_KEY_ENABLED),
+                                    backspaceRow(host, context)))),
                     GboardPatchesSettingsContract.RefreshPolicy.none(),
                     GboardPatchesSettingsContract.PanelStyle.FLAT);
         } catch (Throwable unavailable) {
@@ -70,6 +72,19 @@ public final class GboardKeypressHapticsSettingsFeature
             catch (Throwable ignored) { /* The unavailable screen remains the fallback. */ }
             return unavailableScreen();
         }
+    }
+
+    /** Takes effect without a restart: the runtime reads it again while Backspace is held. */
+    private GboardPatchesSettingsContract.Row backspaceRow(
+            GboardPatchesSettingsContract.FeatureHost host, Context context) {
+        Boolean setting = GboardPatchesSettings.readBackspaceHapticsEnabled(context);
+        return new GboardPatchesSettingsContract.ToggleRow(
+                text(context, R.string.gboard_patches_backspace_haptics_title),
+                text(context, R.string.gboard_patches_backspace_haptics_summary),
+                setting != null, Boolean.TRUE.equals(setting), value -> {
+                    GboardPatchesSettings.writeBackspaceHapticsEnabled(context, value);
+                    GboardPatchesSettingsContract.refresh(host);
+                });
     }
 
     private GboardPatchesSettingsContract.Screen unavailableScreen() {

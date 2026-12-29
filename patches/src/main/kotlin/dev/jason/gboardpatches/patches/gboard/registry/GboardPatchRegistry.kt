@@ -154,13 +154,12 @@ val gboardShowAllEmojiPatch = gboardPublicResourcePatch(
 val gboardKeypressHapticsPatch = gboardPublicResourcePatch(
     featureId = "keypress_haptics",
     name = "Keypress Vibration Intensity Control",
-    description = "將按鍵震動由持續時間改為力度控制。\nControl keypress vibration intensity instead of duration.",
+    description = "將按鍵震動由持續時間改為力度控制，並可在按住退格鍵連續刪除時逐字震動。\nControl keypress vibration intensity instead of duration, and optionally vibrate for each delete while Backspace is held.",
     default = true,
 ) {
     compatibleWith(COMPATIBILITY_GBOARD)
     dependsOn(gboardPatchesSettingsPatch,
-        dev.jason.gboardpatches.patches.gboard.features.keypresshaptics.gboardKeypressHapticsFeatureMarkerPatch,
-        dev.jason.gboardpatches.patches.gboard.features.keypresshaptics.gboardKeypressHapticsFlagValuePatch)
+        dev.jason.gboardpatches.patches.gboard.features.keypresshaptics.gboardKeypressHapticsFeatureMarkerPatch)
 }
 
 private fun gboardPublicResourcePatch(

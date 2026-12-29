@@ -64,6 +64,23 @@ public final class GboardPatchesSettings {
         } catch (Throwable unavailable) { return false; }
     }
 
+    public static Boolean readBackspaceHapticsEnabled(Context context) {
+        try {
+            SharedPreferences preferences = preferencesOrNull(context);
+            return preferences == null ? null : dev.jason.gboardpatches.extension.keypresshaptics
+                    .GboardKeypressHapticsSettings.readBackspaceEnabled(preferences);
+        } catch (Throwable unavailable) { return null; }
+    }
+
+    public static boolean writeBackspaceHapticsEnabled(Context context, boolean enabled) {
+        try {
+            SharedPreferences preferences = preferencesOrNull(context);
+            return preferences != null && preferences.edit().putBoolean(
+                    dev.jason.gboardpatches.extension.keypresshaptics.GboardKeypressHapticsSettings
+                            .PREF_KEY_BACKSPACE_ENABLED, enabled).commit();
+        } catch (Throwable unavailable) { return false; }
+    }
+
     public static void ensureDefaults(Context context) {
         if (context == null) {
             return;

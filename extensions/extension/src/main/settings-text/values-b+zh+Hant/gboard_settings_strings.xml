@@ -8,7 +8,7 @@
     <string name="gboard_patches_frosted_glass_enabled_title">啟用即時模糊</string>
     <string name="gboard_patches_frosted_glass_enabled_summary">限 Android 12 以上且裝置支援跨視窗模糊。</string>
     <string name="gboard_patches_frosted_glass_transparency_help_title">背景透明度與磨砂效果</string>
-    <string name="gboard_patches_frosted_glass_transparency_help_summary">若主題背景不透明，請將下方「背景透明度」設為「自訂」，並提高透明度，才能顯示磨砂效果。官方主題預設使用不透明背景，也需要覆寫背景透明度。僅調整「按鍵透明度」不會讓背景變透明。</string>
+    <string name="gboard_patches_frosted_glass_transparency_help_summary">選擇「跟隨主題」時，不透明的純色主題會自動變為部分透明，以顯示磨砂效果。本身已半透明，或使用圖片、漸層的主題會保留自己的透明度。如要自行設定，請將下方「背景透明度」設為「自訂」。僅調整「按鍵透明度」不會讓背景變透明。</string>
     <string name="gboard_patches_frosted_glass_radius_title">模糊強度</string>
     <string name="gboard_patches_frosted_glass_radius_summary">設定即時模糊強度，範圍為 1 到 100。</string>
     <string name="gboard_patches_frosted_glass_radius_hint">輸入強度 1-100</string>
